@@ -1,0 +1,632 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>BeamNG.drive — MCP Dashboard</title>
+  <link rel="stylesheet" href="style.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@400;500;600;700&family=Orbitron:wght@400;700;900&family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet">
+</head>
+<body>
+
+  <!-- ═══════ TOP BAR ═══════ -->
+  <header class="topbar">
+    <div class="topbar-left">
+      <div class="logo">
+        <svg class="logo-icon" viewBox="0 0 28 28" fill="none">
+          <path d="M4 22 L8 8 L14 18 L19 10 L24 22 Z" fill="var(--accent)"/>
+        </svg>
+        <span class="logo-beam">BEAM</span><span class="logo-ng">NG</span>
+        <span class="logo-sep">|</span>
+        <span class="logo-sub">MCP DASHBOARD</span>
+      </div>
+    </div>
+
+    <!-- PRESET TABS -->
+    <nav class="preset-tabs" id="preset-tabs">
+      <button class="ptab active" data-preset="freeroam">FREEROAM</button>
+      <button class="ptab" data-preset="race">RACE</button>
+      <button class="ptab" data-preset="drift">DRIFT</button>
+      <button class="ptab" data-preset="chaos">CHAOS</button>
+      <button class="ptab" data-preset="debug">DEBUG</button>
+      <button class="ptab" data-preset="minimal">MINIMAL</button>
+    </nav>
+
+    <div class="topbar-right">
+      <div class="hdr-stat" id="hdr-level-wrap">
+        <span class="hdr-key">MAP</span>
+        <span class="hdr-val" id="hdr-level">—</span>
+      </div>
+      <div class="hdr-stat">
+        <span class="hdr-key">VEH</span>
+        <span class="hdr-val" id="hdr-jbeam">—</span>
+      </div>
+      <div class="hdr-stat poll-stat">
+        <span class="hdr-key">POLL</span>
+        <span class="hdr-val accent" id="poll-rate">0</span>
+        <span class="hdr-unit">Hz</span>
+      </div>
+      <div class="conn-wrap">
+        <span class="conn-dot" id="conn-dot"></span>
+        <span class="conn-lbl" id="conn-lbl">OFFLINE</span>
+      </div>
+      <button class="unit-btn" id="toggle-unit-btn">KM/H</button>
+    </div>
+  </header>
+
+  <!-- Alert strip -->
+  <div class="alert-strip" id="alert-strip">
+    <span id="alert-text">No vehicle detected</span>
+  </div>
+
+  <!-- ═══════ PRESET VIEWS ═══════ -->
+
+  <!-- ── FREEROAM (full) ── -->
+  <div class="preset-view active" id="view-freeroam">
+    <div class="dash-grid dash-freeroam">
+
+      <!-- Speed + Vitals -->
+      <div class="panel speed-panel" data-panel="speed">
+        <div class="panel-label">SPEED</div>
+        <div class="speed-cluster">
+          <div class="speedometer-wrap">
+            <svg class="spd-svg" viewBox="0 0 200 200">
+              <defs>
+                <linearGradient id="spdGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+                  <stop offset="0%" stop-color="var(--accent)"/>
+                  <stop offset="100%" stop-color="var(--accent-bright)"/>
+                </linearGradient>
+                <filter id="spdGlow">
+                  <feGaussianBlur stdDeviation="3" result="b"/>
+                  <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+                </filter>
+              </defs>
+              <!-- track -->
+              <circle cx="100" cy="100" r="85" fill="none" stroke="rgba(255,255,255,0.05)" stroke-width="14"/>
+              <!-- active -->
+              <circle id="speed-ring" cx="100" cy="100" r="85" fill="none"
+                      stroke="url(#spdGrad)" stroke-width="14" stroke-linecap="round"
+                      stroke-dasharray="534" stroke-dashoffset="534"
+                      transform="rotate(-90 100 100)" filter="url(#spdGlow)"/>
+            </svg>
+            <div class="spd-center">
+              <span class="spd-num" id="speed-number">0</span>
+              <span class="spd-unit" id="speed-unit-lbl">km/h</span>
+            </div>
+          </div>
+          <div class="speed-sub">
+            <div class="speed-sub-row">
+              <span class="ss-key">WHL</span><span class="ss-val" id="whl-speed">0</span>
+            </div>
+            <div class="speed-sub-row">
+              <span class="ss-key">AIR</span><span class="ss-val" id="air-speed">0</span>
+            </div>
+            <div class="speed-sub-row">
+              <span class="ss-key">ALT</span><span class="ss-val" id="info-alt">—</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Indicator row -->
+        <div class="ind-row">
+          <div class="ind" id="ind-abs">ABS</div>
+          <div class="ind" id="ind-tcs">TCS</div>
+          <div class="ind" id="ind-esc">ESC</div>
+          <div class="ind" id="ind-ign">IGN</div>
+          <div class="ind" id="ind-pk">PBK</div>
+          <div class="ind" id="ind-chk">⚠ CHK</div>
+          <div class="ind" id="ind-rev">REV</div>
+        </div>
+
+        <!-- Fuel & Damage bars -->
+        <div class="vbar-group">
+          <div class="vbar-row">
+            <span class="vbar-lbl">FUEL</span>
+            <div class="vbar-track"><div class="vbar-fill fuel-fill" id="bar-fuel"></div></div>
+            <span class="vbar-pct" id="pct-fuel">—%</span>
+          </div>
+          <div class="vbar-row">
+            <span class="vbar-lbl">DMG</span>
+            <div class="vbar-track"><div class="vbar-fill dmg-fill" id="bar-damage"></div></div>
+            <span class="vbar-pct" id="pct-damage">0%</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Engine (digital RPM + stats) -->
+      <div class="panel engine-panel" data-panel="engine">
+        <div class="panel-label">ENGINE</div>
+
+        <!-- Digital RPM tacho -->
+        <div class="dtacho-wrap">
+          <div class="dtacho-num" id="rpm-value">0</div>
+          <div class="dtacho-label">RPM</div>
+          <div class="dtacho-bar-track">
+            <div class="dtacho-bar" id="rpm-bar"></div>
+            <div class="dtacho-redline" id="rpm-redline-marker"></div>
+          </div>
+          <div class="dtacho-scale">
+            <span>0</span><span id="dtacho-mid">—</span><span id="dtacho-max">—</span>
+          </div>
+        </div>
+
+        <div class="engine-stats-grid">
+          <div class="estat">
+            <div class="estat-lbl">GEAR</div>
+            <div class="estat-val gear-big" id="gear-display">N</div>
+          </div>
+          <div class="estat">
+            <div class="estat-lbl">BOOST</div>
+            <div class="estat-val" id="boost-display">0 <span class="unit">psi</span></div>
+          </div>
+          <div class="estat">
+            <div class="estat-lbl">OIL</div>
+            <div class="estat-val" id="oil-temp">— <span class="unit">°C</span></div>
+          </div>
+          <div class="estat">
+            <div class="estat-lbl">COOLANT</div>
+            <div class="estat-val" id="water-temp">— <span class="unit">°C</span></div>
+          </div>
+          <div class="estat">
+            <div class="estat-lbl">ODO</div>
+            <div class="estat-val" id="info-odo">— <span class="unit">km</span></div>
+          </div>
+          <div class="estat">
+            <div class="estat-lbl">ENGINE</div>
+            <div class="estat-val" id="eng-status">—</div>
+          </div>
+        </div>
+
+        <!-- Input bars -->
+        <div class="ibar-group">
+          <div class="ibar-row">
+            <span class="ibar-lbl">THR</span>
+            <div class="ibar-track"><div class="ibar-fill thr-fill" id="bar-throttle"></div></div>
+            <span class="ibar-pct" id="pct-throttle">0%</span>
+          </div>
+          <div class="ibar-row">
+            <span class="ibar-lbl">BRK</span>
+            <div class="ibar-track"><div class="ibar-fill brk-fill" id="bar-brake"></div></div>
+            <span class="ibar-pct" id="pct-brake">0%</span>
+          </div>
+          <div class="ibar-row">
+            <span class="ibar-lbl">CLT</span>
+            <div class="ibar-track"><div class="ibar-fill clt-fill" id="bar-clutch"></div></div>
+            <span class="ibar-pct" id="pct-clutch">0%</span>
+          </div>
+          <div class="ibar-row">
+            <span class="ibar-lbl">STR</span>
+            <div class="ibar-track steering-track">
+              <div class="ibar-center-tick"></div>
+              <div class="ibar-fill str-fill" id="bar-steering"></div>
+            </div>
+            <span class="ibar-pct" id="pct-steering">0</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- G-Force -->
+      <div class="panel gforce-panel" data-panel="gforce">
+        <div class="panel-label">G-FORCE METER</div>
+        <div class="gforce-layout">
+          <div class="gforce-canvas-wrap">
+            <canvas id="gforce-canvas" width="160" height="160"></canvas>
+          </div>
+          <div class="gforce-vals">
+            <div class="gval">
+              <span class="gval-lbl">LAT</span>
+              <span class="gval-num" id="g-lateral">0.00 g</span>
+            </div>
+            <div class="gval">
+              <span class="gval-lbl">LONG</span>
+              <span class="gval-num" id="g-long">0.00 g</span>
+            </div>
+            <div class="gval">
+              <span class="gval-lbl">VERT</span>
+              <span class="gval-num" id="g-vert">0.00 g</span>
+            </div>
+            <div class="gval">
+              <span class="gval-lbl">MAX</span>
+              <span class="gval-num accent" id="g-max">0.00 g</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Controls -->
+      <div class="panel ctrl-panel" data-panel="controls">
+        <div class="panel-label">MANUAL CONTROL <span class="kbhint">W A S D / ARROWS</span></div>
+        <div class="ctrl-layout">
+          <div class="keypad">
+            <div></div>
+            <button id="ctrl-up" class="kbtn accel-btn" title="Throttle">▲</button>
+            <div></div>
+            <button id="ctrl-left" class="kbtn" title="Steer Left">◀</button>
+            <button id="ctrl-down" class="kbtn brake-btn" title="Brake">▼</button>
+            <button id="ctrl-right" class="kbtn" title="Steer Right">▶</button>
+          </div>
+          <div class="ctrl-sliders">
+            <div class="csl-row">
+              <label>THROTTLE <span id="lbl-throttle">0%</span></label>
+              <input type="range" id="slider-throttle" min="0" max="1" step="0.02" value="0">
+            </div>
+            <div class="csl-row">
+              <label>STEERING <span id="lbl-steering">0.00</span></label>
+              <input type="range" id="slider-steering" min="-1" max="1" step="0.02" value="0">
+            </div>
+          </div>
+        </div>
+        <div class="act-row">
+          <button class="act-btn" id="btn-handbrake">🅿 Handbrake</button>
+          <button class="act-btn" id="btn-recover">↩ Recover</button>
+          <button class="act-btn" id="btn-repair">🔧 Repair</button>
+          <button class="act-btn" id="btn-horn">📯 Horn</button>
+        </div>
+        <button class="estop-btn" id="btn-estop">⚠ EMERGENCY STOP</button>
+      </div>
+
+      <!-- AI Supervisor -->
+      <div class="panel ai-panel" data-panel="ai">
+        <div class="panel-label">AI AUTOPILOT</div>
+        <div class="ai-form">
+          <div class="fg">
+            <label>MODE</label>
+            <select id="ai-mode">
+              <option value="disabled">DISABLED</option>
+              <option value="span">SPAN — Road Network</option>
+              <option value="random">RANDOM — Wander</option>
+              <option value="chase">CHASE — Follow Target</option>
+              <option value="flee">FLEE — Escape Target</option>
+            </select>
+          </div>
+          <div class="fg">
+            <label>SPEED <span class="unit">km/h</span></label>
+            <input type="number" id="ai-speed" value="80" min="0" max="300">
+          </div>
+          <div class="fg fg-full">
+            <label>AGGRESSION <span id="lbl-aggression" class="accent">0.80</span></label>
+            <input type="range" id="ai-aggression" min="0.1" max="1.0" step="0.05" value="0.8">
+          </div>
+          <div class="fg fg-full">
+            <label>TARGET ID (Chase/Flee)</label>
+            <input type="number" id="ai-target" placeholder="Vehicle ID">
+          </div>
+        </div>
+        <button class="primary-btn" id="btn-apply-ai">APPLY AUTOPILOT</button>
+      </div>
+
+      <!-- Sim/Env -->
+      <div class="panel env-panel" data-panel="sim">
+        <div class="panel-label">SIMULATION</div>
+        <div class="phys-row">
+          <span class="phys-lbl">PHYSICS</span>
+          <div class="phys-btns">
+            <button id="btn-phys-pause" class="pbtn">PAUSE</button>
+            <button id="btn-phys-resume" class="pbtn pbtn-on">RUNNING</button>
+          </div>
+        </div>
+        <div class="csl-row">
+          <label>TIME SCALE <span id="lbl-timescale">1.00×</span></label>
+          <div class="range-rst">
+            <input type="range" id="slider-timescale" min="0.02" max="4.0" step="0.05" value="1.0">
+            <button class="text-btn" id="btn-reset-timescale">RST</button>
+          </div>
+        </div>
+        <div class="csl-row">
+          <label>TIME OF DAY <span id="lbl-timeofday" class="accent">12:00 PM</span></label>
+          <input type="range" id="slider-timeofday" min="0" max="1" step="0.005" value="0.5">
+          <div class="tod-presets">
+            <button class="tod-btn" data-time="0.0">🌑 Night</button>
+            <button class="tod-btn" data-time="0.22">🌅 Dawn</button>
+            <button class="tod-btn" data-time="0.5">☀ Noon</button>
+            <button class="tod-btn" data-time="0.72">🌆 Dusk</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Speed chart (full width) -->
+      <div class="panel chart-panel" data-panel="chart">
+        <div class="panel-label">SPEED HISTORY <span class="hdr-unit">30 sec</span></div>
+        <canvas id="speed-chart" height="55"></canvas>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- ── RACE preset ── -->
+  <div class="preset-view" id="view-race">
+    <div class="dash-grid dash-race">
+      <!-- big speedometer -->
+      <div class="panel speed-panel-big" data-panel="speed-big">
+        <div class="panel-label">SPEED</div>
+        <div class="speed-cluster-big">
+          <div class="speedometer-wrap big">
+            <svg class="spd-svg" viewBox="0 0 200 200">
+              <circle cx="100" cy="100" r="85" fill="none" stroke="rgba(255,255,255,0.05)" stroke-width="14"/>
+              <circle id="speed-ring-r" cx="100" cy="100" r="85" fill="none"
+                stroke="url(#spdGrad)" stroke-width="14" stroke-linecap="round"
+                stroke-dasharray="534" stroke-dashoffset="534"
+                transform="rotate(-90 100 100)"/>
+            </svg>
+            <div class="spd-center">
+              <span class="spd-num big" id="speed-number-r">0</span>
+              <span class="spd-unit" id="speed-unit-r">km/h</span>
+            </div>
+          </div>
+        </div>
+        <div class="ind-row">
+          <div class="ind" id="ind-abs-r">ABS</div>
+          <div class="ind" id="ind-tcs-r">TCS</div>
+          <div class="ind" id="ind-esc-r">ESC</div>
+          <div class="ind" id="ind-pk-r">PBK</div>
+        </div>
+        <div class="vbar-group">
+          <div class="vbar-row">
+            <span class="vbar-lbl">FUEL</span>
+            <div class="vbar-track"><div class="vbar-fill fuel-fill" id="bar-fuel-r"></div></div>
+            <span class="vbar-pct" id="pct-fuel-r">—%</span>
+          </div>
+          <div class="vbar-row">
+            <span class="vbar-lbl">DMG</span>
+            <div class="vbar-track"><div class="vbar-fill dmg-fill" id="bar-damage-r"></div></div>
+            <span class="vbar-pct" id="pct-damage-r">0%</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- RPM + gear (big) -->
+      <div class="panel engine-panel-big" data-panel="engine-big">
+        <div class="panel-label">ENGINE</div>
+        <div class="dtacho-wrap big">
+          <div class="dtacho-num big" id="rpm-value-r">0</div>
+          <div class="dtacho-label">RPM</div>
+          <div class="dtacho-bar-track">
+            <div class="dtacho-bar" id="rpm-bar-r"></div>
+            <div class="dtacho-redline" id="rpm-redline-r"></div>
+          </div>
+        </div>
+        <div class="gear-huge" id="gear-display-r">N</div>
+        <div class="ibar-group">
+          <div class="ibar-row">
+            <span class="ibar-lbl">THR</span>
+            <div class="ibar-track"><div class="ibar-fill thr-fill" id="bar-throttle-r"></div></div>
+            <span class="ibar-pct" id="pct-throttle-r">0%</span>
+          </div>
+          <div class="ibar-row">
+            <span class="ibar-lbl">BRK</span>
+            <div class="ibar-track"><div class="ibar-fill brk-fill" id="bar-brake-r"></div></div>
+            <span class="ibar-pct" id="pct-brake-r">0%</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- G-force (race) -->
+      <div class="panel gforce-panel" data-panel="gforce-race">
+        <div class="panel-label">G-FORCE</div>
+        <div class="gforce-layout">
+          <div class="gforce-canvas-wrap">
+            <canvas id="gforce-canvas-r" width="160" height="160"></canvas>
+          </div>
+          <div class="gforce-vals">
+            <div class="gval"><span class="gval-lbl">LAT</span><span class="gval-num" id="g-lateral-r">0.00 g</span></div>
+            <div class="gval"><span class="gval-lbl">LONG</span><span class="gval-num" id="g-long-r">0.00 g</span></div>
+            <div class="gval"><span class="gval-lbl">MAX</span><span class="gval-num accent" id="g-max-r">0.00 g</span></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Controls (race) -->
+      <div class="panel ctrl-panel" data-panel="controls-race">
+        <div class="panel-label">CONTROL</div>
+        <div class="ctrl-layout">
+          <div class="keypad">
+            <div></div>
+            <button id="ctrl-up-r" class="kbtn accel-btn">▲</button>
+            <div></div>
+            <button id="ctrl-left-r" class="kbtn">◀</button>
+            <button id="ctrl-down-r" class="kbtn brake-btn">▼</button>
+            <button id="ctrl-right-r" class="kbtn">▶</button>
+          </div>
+          <div class="ctrl-sliders">
+            <div class="csl-row">
+              <label>THROTTLE <span id="lbl-throttle-r">0%</span></label>
+              <input type="range" id="slider-throttle-r" min="0" max="1" step="0.02" value="0">
+            </div>
+            <div class="csl-row">
+              <label>STEERING <span id="lbl-steering-r">0.00</span></label>
+              <input type="range" id="slider-steering-r" min="-1" max="1" step="0.02" value="0">
+            </div>
+          </div>
+        </div>
+        <button class="estop-btn" id="btn-estop-r">⚠ EMERGENCY STOP</button>
+      </div>
+
+      <!-- Speed chart (race) -->
+      <div class="panel chart-panel" data-panel="chart-race">
+        <div class="panel-label">SPEED HISTORY <span class="hdr-unit">30 sec</span></div>
+        <canvas id="speed-chart-r" height="55"></canvas>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── DRIFT preset ── -->
+  <div class="preset-view" id="view-drift">
+    <div class="dash-grid dash-drift">
+      <div class="panel speed-panel" data-panel="spd-drift">
+        <div class="panel-label">SPEED</div>
+        <div class="speedometer-wrap">
+          <svg class="spd-svg" viewBox="0 0 200 200">
+            <circle cx="100" cy="100" r="85" fill="none" stroke="rgba(255,255,255,0.05)" stroke-width="14"/>
+            <circle id="speed-ring-d" cx="100" cy="100" r="85" fill="none"
+              stroke="url(#spdGrad)" stroke-width="14" stroke-linecap="round"
+              stroke-dasharray="534" stroke-dashoffset="534"
+              transform="rotate(-90 100 100)"/>
+          </svg>
+          <div class="spd-center">
+            <span class="spd-num" id="speed-number-d">0</span>
+            <span class="spd-unit" id="speed-unit-d">km/h</span>
+          </div>
+        </div>
+        <div class="ind-row">
+          <div class="ind" id="ind-abs-d">ABS</div>
+          <div class="ind" id="ind-tcs-d">TCS</div>
+          <div class="ind" id="ind-esc-d">ESC</div>
+        </div>
+      </div>
+
+      <div class="panel gforce-panel" data-panel="gf-drift">
+        <div class="panel-label">G-FORCE / OVERSTEER</div>
+        <div class="gforce-layout">
+          <div class="gforce-canvas-wrap large">
+            <canvas id="gforce-canvas-d" width="200" height="200"></canvas>
+          </div>
+          <div class="gforce-vals">
+            <div class="gval"><span class="gval-lbl">LAT</span><span class="gval-num big-g" id="g-lateral-d">0.00 g</span></div>
+            <div class="gval"><span class="gval-lbl">LONG</span><span class="gval-num big-g" id="g-long-d">0.00 g</span></div>
+            <div class="gval"><span class="gval-lbl">MAX</span><span class="gval-num big-g accent" id="g-max-d">0.00 g</span></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel engine-panel" data-panel="eng-drift">
+        <div class="panel-label">ENGINE + INPUTS</div>
+        <div class="dtacho-wrap">
+          <div class="dtacho-num" id="rpm-value-d">0</div>
+          <div class="dtacho-label">RPM</div>
+          <div class="dtacho-bar-track">
+            <div class="dtacho-bar" id="rpm-bar-d"></div>
+            <div class="dtacho-redline" id="rpm-redline-d"></div>
+          </div>
+        </div>
+        <div class="ibar-group">
+          <div class="ibar-row">
+            <span class="ibar-lbl">THR</span>
+            <div class="ibar-track"><div class="ibar-fill thr-fill" id="bar-throttle-d"></div></div>
+            <span class="ibar-pct" id="pct-throttle-d">0%</span>
+          </div>
+          <div class="ibar-row">
+            <span class="ibar-lbl">BRK</span>
+            <div class="ibar-track"><div class="ibar-fill brk-fill" id="bar-brake-d"></div></div>
+            <span class="ibar-pct" id="pct-brake-d">0%</span>
+          </div>
+          <div class="ibar-row">
+            <span class="ibar-lbl">STR</span>
+            <div class="ibar-track steering-track">
+              <div class="ibar-center-tick"></div>
+              <div class="ibar-fill str-fill" id="bar-steering-d"></div>
+            </div>
+            <span class="ibar-pct" id="pct-steering-d">0</span>
+          </div>
+        </div>
+        <div class="act-row" style="margin-top:10px">
+          <button class="act-btn" id="btn-handbrake-d">🅿 Handbrake</button>
+          <button class="act-btn" id="btn-recover-d">↩ Recover</button>
+        </div>
+      </div>
+
+      <div class="panel chart-panel" data-panel="chart-drift">
+        <div class="panel-label">SPEED HISTORY</div>
+        <canvas id="speed-chart-d" height="55"></canvas>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── CHAOS preset ── -->
+  <div class="preset-view" id="view-chaos">
+    <div class="dash-chaos">
+      <div class="chaos-mini-stats">
+        <div class="cms"><span class="cms-lbl">SPEED</span><span class="cms-val" id="spd-chaos">0</span><span class="cms-unit">km/h</span></div>
+        <div class="cms"><span class="cms-lbl">RPM</span><span class="cms-val" id="rpm-chaos">0</span></div>
+        <div class="cms"><span class="cms-lbl">GEAR</span><span class="cms-val" id="gear-chaos">N</span></div>
+        <div class="cms"><span class="cms-lbl">DMG</span><span class="cms-val" id="dmg-chaos">0%</span></div>
+      </div>
+      <div class="chaos-big-grid">
+        <button id="btn-superjump" class="cbtn cbtn-blue"><span class="cico">🚀</span><strong>SUPER JUMP</strong><small>+20m vertical launch</small></button>
+        <button id="btn-tornado" class="cbtn cbtn-orange"><span class="cico">🌀</span><strong>TORNADO SPIN</strong><small>Max angular velocity</small></button>
+        <button id="btn-explosion" class="cbtn cbtn-red"><span class="cico">💣</span><strong>EXPLOSION</strong><small>Random blast + 40m/s up</small></button>
+        <button id="btn-flip" class="cbtn cbtn-orange"><span class="cico">🔃</span><strong>BARREL ROLL</strong><small>Full front-flip</small></button>
+        <button id="btn-anvil" class="cbtn cbtn-red"><span class="cico">🔨</span><strong>ANVIL STRIKE</strong><small>Spawn above vehicle</small></button>
+        <button id="btn-lowgrav" class="cbtn cbtn-blue"><span class="cico">🌌</span><strong>ZERO-G TOGGLE</strong><small>Kill/restore gravity</small></button>
+      </div>
+      <div class="chaos-env-row">
+        <div class="panel env-panel" style="flex:1" data-panel="sim-chaos">
+          <div class="panel-label">SIM CONTROLS</div>
+          <div class="phys-row">
+            <span class="phys-lbl">PHYSICS</span>
+            <div class="phys-btns">
+              <button id="btn-phys-pause-c" class="pbtn">PAUSE</button>
+              <button id="btn-phys-resume-c" class="pbtn pbtn-on">RUNNING</button>
+            </div>
+          </div>
+          <div class="csl-row" style="margin-top:10px">
+            <label>TIME SCALE <span id="lbl-timescale-c">1.00×</span></label>
+            <div class="range-rst">
+              <input type="range" id="slider-timescale-c" min="0.02" max="4.0" step="0.05" value="1.0">
+              <button class="text-btn" id="btn-reset-timescale-c">RST</button>
+            </div>
+          </div>
+        </div>
+        <div class="panel ctrl-panel" style="flex:1" data-panel="ctrl-chaos">
+          <div class="panel-label">QUICK ACTIONS</div>
+          <div class="act-row">
+            <button class="act-btn" id="btn-recover-c">↩ Recover</button>
+            <button class="act-btn" id="btn-repair-c">🔧 Repair</button>
+          </div>
+          <button class="estop-btn" id="btn-estop-c" style="margin-top:10px">⚠ EMERGENCY STOP</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── DEBUG preset ── -->
+  <div class="preset-view" id="view-debug">
+    <div class="debug-grid">
+      <div class="panel debug-raw">
+        <div class="panel-label">LIVE TELEMETRY DUMP</div>
+        <div class="debug-table-wrap">
+          <table class="debug-table" id="debug-table">
+            <thead><tr><th>KEY</th><th>VALUE</th><th>KEY</th><th>VALUE</th></tr></thead>
+            <tbody id="debug-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+      <div class="panel debug-status">
+        <div class="panel-label">STATUS</div>
+        <pre class="debug-pre" id="debug-status-pre">—</pre>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── MINIMAL preset ── -->
+  <div class="preset-view" id="view-minimal">
+    <div class="minimal-wrap">
+      <div class="minimal-speed">
+        <svg class="spd-svg min-spd-svg" viewBox="0 0 300 300">
+          <circle cx="150" cy="150" r="125" fill="none" stroke="rgba(255,255,255,0.04)" stroke-width="20"/>
+          <circle id="speed-ring-m" cx="150" cy="150" r="125" fill="none"
+            stroke="url(#spdGrad)" stroke-width="20" stroke-linecap="round"
+            stroke-dasharray="785" stroke-dashoffset="785"
+            transform="rotate(-90 150 150)"/>
+        </svg>
+        <div class="min-center">
+          <div class="min-num" id="speed-number-m">0</div>
+          <div class="min-unit" id="speed-unit-m">km/h</div>
+          <div class="min-gear" id="gear-display-m">N</div>
+        </div>
+      </div>
+      <div class="min-bars">
+        <div class="ibar-row"><span class="ibar-lbl">THR</span>
+          <div class="ibar-track" style="height:12px"><div class="ibar-fill thr-fill" id="bar-throttle-m"></div></div>
+        </div>
+        <div class="ibar-row"><span class="ibar-lbl">BRK</span>
+          <div class="ibar-track" style="height:12px"><div class="ibar-fill brk-fill" id="bar-brake-m"></div></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>

@@ -7,6 +7,10 @@
 // ═══════════════════════════════════════════════════════════
 
 const MCP_URL = '/mcp';
+const TELEMETRY_INTERVAL = 50;
+const ELECTRICS_INTERVAL = 100;
+const CONTROL_TELEMETRY_COOLDOWN = 120;
+const TELEMETRY_ERROR_BACKOFF = 1000;
 
 // ── Damage calibration ─────────────────────────────────────
 // BeamNG damage is in raw deformation energy units (joules-ish).
@@ -41,6 +45,11 @@ const gTrail = []; const G_TRAIL = 60;
 let controlPending = [];   // [{event, value}]
 let controlBusy = false;
 let telemetryBusy = false;
+let telemetryAbortController = null;
+let telemetryTimer = null;
+let lastPriorityCommandTs = 0;
+let lastElectricsTs = 0;
+let telemetryErrorStreak = 0;
 
 // ── Util ────────────────────────────────────────────────────
 const $ = id => document.getElementById(id);
@@ -52,10 +61,13 @@ function fmtTOD(t) {
 function gearLbl(gi) { return gi === 0 ? 'N' : gi < 0 ? 'R' : String(gi); }
 
 // ── MCP RPC ─────────────────────────────────────────────────
-async function callMcp(tool, args = {}) {
+async function callMcp(tool, args = {}, options = {}) {
   const r = await fetch(MCP_URL, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
+    cache: 'no-store',
+    credentials: 'same-origin',
+    signal: options.signal,
     body: JSON.stringify({ jsonrpc:'2.0', id: Date.now(), method:'tools/call', params:{ name:tool, arguments:args } })
   });
   if (!r.ok) throw new Error(`HTTP ${r.status}`);
@@ -66,22 +78,39 @@ async function callMcp(tool, args = {}) {
   try { return JSON.parse(txt); } catch { return txt; }
 }
 
+function interruptTelemetry() {
+  lastPriorityCommandTs = performance.now();
+  if (telemetryAbortController) telemetryAbortController.abort();
+}
+
+function scheduleTelemetry(delay = TELEMETRY_INTERVAL) {
+  clearTimeout(telemetryTimer);
+  telemetryTimer = setTimeout(pollTelemetry, delay);
+}
+
+function priorityMcp(tool, args = {}) {
+  interruptTelemetry();
+  return callMcp(tool, args, { priority: 'high' });
+}
+
 // ── Control Queue (priority lane) ───────────────────────────
 async function flushControls() {
   if (controlBusy || !controlPending.length || !playerVehicleId) return;
   controlBusy = true;
+  interruptTelemetry();
   // Merge duplicates — keep last value per event
   const merged = {};
   for (const c of controlPending) merged[c.event] = c.value;
   controlPending = [];
   for (const [event, value] of Object.entries(merged)) {
     try {
-      await callMcp('inject_input', { id: playerVehicleId, event, value: parseFloat(value), filter: 2 });
+      await callMcp('inject_input', { id: playerVehicleId, event, value: parseFloat(value), filter: 2 }, { priority: 'high' });
     } catch(e) { console.warn('ctrl err', e); }
   }
   controlBusy = false;
   // If more came in while we were flushing, go again
-  if (controlPending.length) flushControls();
+  if (controlPending.length) queueMicrotask(flushControls);
+  scheduleTelemetry(0);
 }
 
 function inject(event, value) {
@@ -398,34 +427,48 @@ function updateDebug(status, elec) {
 // ── Telemetry Poll (runs every ~80ms) ────────────────────────
 async function pollTelemetry() {
   if (telemetryBusy) return;
+  const sincePriority = performance.now() - lastPriorityCommandTs;
+  if (sincePriority < CONTROL_TELEMETRY_COOLDOWN) {
+    scheduleTelemetry(CONTROL_TELEMETRY_COOLDOWN - sincePriority);
+    return;
+  }
   telemetryBusy = true;
+  telemetryAbortController = new AbortController();
   try {
+    const telemetryNow = performance.now();
+    const needElectrics = !!playerVehicleId && (telemetryNow - lastElectricsTs >= ELECTRICS_INTERVAL || !lastElectrics);
     const [status, elec] = await Promise.all([
-      callMcp('get_status'),
-      playerVehicleId ? callMcp('get_electrics', { id: playerVehicleId }) : Promise.resolve(null)
+      callMcp('get_status', {}, { signal: telemetryAbortController.signal }),
+      needElectrics ? callMcp('get_electrics', { id: playerVehicleId }, { signal: telemetryAbortController.signal }) : Promise.resolve(lastElectrics)
     ]);
+    telemetryErrorStreak = 0;
+    if (needElectrics) lastElectricsTs = telemetryNow;
     setOnline(true);
     updateAllPanels(status, elec);
 
     // Hz counter
     pollTick++;
-    const now = performance.now();
-    if (now - lastHzTs >= 1000) {
+    const hzNow = performance.now();
+    if (hzNow - lastHzTs >= 1000) {
       setText('poll-rate', pollTick);
-      pollTick = 0; lastHzTs = now;
+      pollTick = 0; lastHzTs = hzNow;
     }
   } catch(e) {
+    if (e?.name === 'AbortError') return;
+    telemetryErrorStreak = Math.min(5, telemetryErrorStreak + 1);
     setOnline(false);
     showAlert('Connection lost — make sure BeamNG is running with the MCP mod');
     console.error('poll:', e);
   } finally {
     telemetryBusy = false;
+    telemetryAbortController = null;
+    const delay = telemetryErrorStreak ? TELEMETRY_ERROR_BACKOFF : TELEMETRY_INTERVAL;
+    scheduleTelemetry(delay);
   }
 }
 
-// Start tight polling loop (adaptive: don't pile up if game is slow)
-setInterval(pollTelemetry, 80);
-pollTelemetry();
+// Start adaptive polling loop with a fast status cadence and slower electrics updates.
+scheduleTelemetry(0);
 
 // ── Preset Tabs ───────────────────────────────────────────────
 document.querySelectorAll('.ptab').forEach(tab => {
@@ -516,16 +559,16 @@ function bindAction(ids, fn) {
   ids.forEach(id => $(id)?.addEventListener('click', fn));
 }
 bindAction(['btn-handbrake'], async () => { inject('parkingbrake', 1); setTimeout(()=>inject('parkingbrake', 0), 200); });
-bindAction(['btn-recover','btn-recover-c','btn-recover-d'], async () => { if(playerVehicleId) callMcp('recover_vehicle',{id:playerVehicleId}).catch(()=>{}); });
-bindAction(['btn-repair','btn-repair-c'], async () => { if(playerVehicleId) callMcp('reset_vehicle',{id:playerVehicleId}).catch(()=>{}); });
+bindAction(['btn-recover','btn-recover-c','btn-recover-d'], async () => { if(playerVehicleId) priorityMcp('recover_vehicle',{id:playerVehicleId}).catch(()=>{}); });
+bindAction(['btn-repair','btn-repair-c'], async () => { if(playerVehicleId) priorityMcp('reset_vehicle',{id:playerVehicleId}).catch(()=>{}); });
 bindAction(['btn-horn'], async () => { inject('horn', 1); setTimeout(()=>inject('horn', 0), 600); });
 bindAction(['btn-handbrake-d'], async () => { inject('parkingbrake', 1); setTimeout(()=>inject('parkingbrake', 0), 200); });
 
 bindAction(['btn-estop','btn-estop-r','btn-estop-c'], async () => {
   try {
-    await callMcp('set_ai', { mode: 'disabled', id: playerVehicleId });
+    await priorityMcp('set_ai', { mode: 'disabled', id: playerVehicleId });
     inject('throttle', 0); inject('brake', 1); inject('parkingbrake', 1); inject('steering', 0);
-    await callMcp('pause_physics');
+    await priorityMcp('pause_physics');
     ['slider-throttle','slider-throttle-r'].forEach(id => { const el=$(id); if(el) el.value=0; });
     ['lbl-throttle','lbl-throttle-r'].forEach(id => setText(id,'0%'));
   } catch(e) { console.error(e); }
@@ -537,24 +580,24 @@ $('btn-apply-ai')?.addEventListener('click', async () => {
   const agg  = parseFloat($('ai-aggression')?.value||0.8), tid = parseInt($('ai-target')?.value)||null;
   const args = { id: playerVehicleId, mode };
   if (mode !== 'disabled') { args.targetSpeed = spd; args.speedMode = 'set'; args.aggression = agg; if(tid) args.targetObjectID = tid; }
-  callMcp('set_ai', args).catch(console.error);
+  priorityMcp('set_ai', args).catch(console.error);
 });
 $('ai-aggression')?.addEventListener('input', e => setText('lbl-aggression', parseFloat(e.target.value).toFixed(2)));
 
 // ── Physics ───────────────────────────────────────────────────
-bindAction(['btn-phys-pause','btn-phys-pause-c'],   async () => callMcp('pause_physics').catch(()=>{}));
-bindAction(['btn-phys-resume','btn-phys-resume-c'], async () => callMcp('resume_physics').catch(()=>{}));
+bindAction(['btn-phys-pause','btn-phys-pause-c'],   async () => priorityMcp('pause_physics').catch(()=>{}));
+bindAction(['btn-phys-resume','btn-phys-resume-c'], async () => priorityMcp('resume_physics').catch(()=>{}));
 
 function bindTimescale(sliderId, lblId, resetId) {
   $(sliderId)?.addEventListener('input', e => {
     const s = parseFloat(e.target.value);
     setText(lblId, s.toFixed(2)+'×');
-    callMcp('set_simulation_speed', { scale: s }).catch(()=>{});
+    priorityMcp('set_simulation_speed', { scale: s }).catch(()=>{});
   });
   $(resetId)?.addEventListener('click', () => {
     const el = $(sliderId); if(el) el.value = 1;
     setText(lblId, '1.00×');
-    callMcp('set_simulation_speed', { scale: 1 }).catch(()=>{});
+    priorityMcp('set_simulation_speed', { scale: 1 }).catch(()=>{});
   });
 }
 bindTimescale('slider-timescale','lbl-timescale','btn-reset-timescale');
@@ -563,14 +606,14 @@ bindTimescale('slider-timescale-c','lbl-timescale-c','btn-reset-timescale-c');
 $('slider-timeofday')?.addEventListener('input', e => {
   const t = parseFloat(e.target.value);
   setText('lbl-timeofday', fmtTOD(t));
-  callMcp('set_time_of_day', { time: t }).catch(()=>{});
+  priorityMcp('set_time_of_day', { time: t }).catch(()=>{});
 });
 document.querySelectorAll('.tod-btn').forEach(btn => {
   btn.addEventListener('click', () => {
     const t = parseFloat(btn.dataset.time);
     const sl = $('slider-timeofday'); if(sl) sl.value = t;
     setText('lbl-timeofday', fmtTOD(t));
-    callMcp('set_time_of_day', { time: t }).catch(()=>{});
+    priorityMcp('set_time_of_day', { time: t }).catch(()=>{});
   });
 });
 
